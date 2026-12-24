@@ -105,6 +105,7 @@ final class AccountStore: ObservableObject {
                   let path = ProcessInfoHelper.path(pid), path.hasPrefix(RobloxCopies.folder.path + "/") || (!AppSettings.multiInstance && path.contains("/Roblox.app/"))
             else { continue }   // never adopt a Roblox you opened yourself
             restored[id] = pid
+            launchedAt[id] = ProcessInfoHelper.startTime(pid)   // where to start reading its log for kick alerts
         }
         robloxPids = restored
         // If no account's Roblox is open any more, make sure your normal frame-rate setting is back.

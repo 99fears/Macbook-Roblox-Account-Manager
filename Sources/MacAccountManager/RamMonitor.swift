@@ -24,6 +24,14 @@ enum ProcessInfoHelper {
 
     static func isAlive(_ pid: pid_t) -> Bool { kill(pid, 0) == 0 }
 
+    /// When a process started.
+    static func startTime(_ pid: pid_t) -> Date? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+        return Date(timeIntervalSince1970: Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1_000_000)
+    }
+
     /// True if a process whose name starts with `prefix` is running.
     static func isRunning(namePrefix prefix: String) -> Bool {
         let count = proc_listallpids(nil, 0)
