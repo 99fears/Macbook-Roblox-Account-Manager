@@ -18,12 +18,16 @@ enum Launcher {
                 .first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    /// Pulls a place ID out of either a bare number or a roblox.com/games/<id>/... URL.
+    /// Pulls a place ID out of a bare number, a roblox.com/games/<id>/... URL, or a
+    /// games/start?placeId=<id> link (what Copy Join Link makes).
     static func parsePlaceId(_ s: String) -> Int64? {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let n = Int64(t) { return n }
-        return firstMatch(#"/games/(\d+)"#, in: t).flatMap { Int64($0) }
+        let id = Int64(t) ?? (firstMatch(#"/games/(\d+)"#, in: t) ?? firstMatch(#"[?&]placeId=(\d+)"#, in: t)).flatMap { Int64($0) }
+        return id.flatMap { $0 > 0 ? $0 : nil }
     }
+
+    /// The server's Job ID in a games/start link, if it has one.
+    static func parseJobId(_ s: String) -> String? { firstMatch(#"[?&]gameInstanceId=([0-9a-fA-F-]+)"#, in: s) }
 
     static func firstMatch(_ pattern: String, in s: String) -> String? {
         guard let re = try? NSRegularExpression(pattern: pattern),
