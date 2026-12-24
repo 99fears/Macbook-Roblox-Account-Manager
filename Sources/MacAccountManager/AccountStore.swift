@@ -125,6 +125,13 @@ final class AccountStore: ObservableObject {
         }
     }
 
+    /// Adding accounts while saving is off would look fine but lose them on quit.
+    private func requireStorage() throws {
+        if storageBlocked {
+            throw RobloxError.message("Accounts can't be saved because the existing account file couldn't be read or written. Fix or move the file in \(FileStore.folder.path), then reopen this app.")
+        }
+    }
+
     private func save() {
         guard !loading, !demo, !storageBlocked else { return }
         do { try FileStore.save(accounts) } catch { status = "Failed to save accounts: \(error.localizedDescription)" }
@@ -134,6 +141,7 @@ final class AccountStore: ObservableObject {
     /// Accounts already in the list are updated; others are added.
     func importAccountData(from url: URL) {
         do {
+            try requireStorage()
             let incoming = try FileStore.decode(Data(contentsOf: url))
             var added = 0, updated = 0
             for acct in incoming where acct.id != 0 && !acct.cookie.isEmpty {
@@ -171,6 +179,7 @@ final class AccountStore: ObservableObject {
 
     @discardableResult
     func add(cookie raw: String) async throws -> Account {
+        try requireStorage()
         let cookie = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let user = try await RobloxAPI.authenticatedUser(cookie: cookie)
         if let i = index(of: user.id) {
@@ -190,6 +199,7 @@ final class AccountStore: ObservableObject {
 
     /// Accepts one cookie per line; also finds cookies inside "user:pass:cookie" style lines.
     func importCookies(_ text: String) async {
+        do { try requireStorage() } catch { status = error.localizedDescription; return }
         let cookies = text.split(whereSeparator: \.isNewline).compactMap { line -> String? in
             let l = String(line).trimmingCharacters(in: .whitespaces)
             if l.isEmpty { return nil }
