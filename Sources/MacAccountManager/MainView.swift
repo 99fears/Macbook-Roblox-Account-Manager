@@ -241,6 +241,8 @@ struct ContentView: View {
         var job = jobId
         if job.isEmpty, placeId.contains("privateServerLinkCode=") || placeId.contains("share?") {
             job = placeId   // private server link pasted into the Place ID box
+        } else if job.isEmpty, let linked = Launcher.parseJobId(placeId) {
+            job = linked    // join link to a specific server
         }
         guard let pid = Launcher.parsePlaceId(placeId) ?? (job.contains("share") ? 0 : nil) else {
             store.status = "Enter a valid Place ID."
