@@ -4,7 +4,6 @@ import SwiftUI
 @MainActor
 final class AccountStore: ObservableObject {
     @Published var accounts: [Account] = [] { didSet { save() } }
-    @Published var headshots: [Int64: URL] = [:]
     @Published var status = ""
     @Published var isLaunching = false
     @Published var isUpdating = false
@@ -83,7 +82,6 @@ final class AccountStore: ObservableObject {
             restoreTrackedProcesses()
             RobloxCopies.learnOwnersFromLogsIfNeeded()
         }
-        refreshHeadshots()
         startRamMonitor()
         NotificationCenter.default.addObserver(forName: RobloxAPI.cookieRotated, object: nil, queue: .main) { [weak self] note in
             guard let old = note.userInfo?["old"] as? String, let new = note.userInfo?["new"] as? String else { return }
@@ -153,16 +151,10 @@ final class AccountStore: ObservableObject {
                     added += 1
                 }
             }
-            refreshHeadshots()
             status = "Imported AccountData.json: \(added) added, \(updated) updated. Use Check Session to see which logins still work."
         } catch {
             status = "Couldn't import: \(error.localizedDescription)"
         }
-    }
-
-    func refreshHeadshots() {
-        let ids = accounts.map(\.id)
-        Task { headshots = await RobloxAPI.headshots(userIds: ids) }
     }
 
     func index(of id: Account.ID) -> Int? { accounts.firstIndex { $0.id == id } }
@@ -184,7 +176,6 @@ final class AccountStore: ObservableObject {
         let acct = Account(id: user.id, username: user.name, displayName: user.displayName, cookie: cookie)
         accounts.append(acct)
         status = "Added \(user.name)."
-        refreshHeadshots()
         return acct
     }
 

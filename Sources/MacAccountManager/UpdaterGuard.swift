@@ -45,23 +45,8 @@ enum UpdaterGuard {
 
     // MARK: Half-finished updates
 
-    private static let logDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Roblox")
     private static let installerInfo = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Roblox/RobloxPlayerInstaller/InstallerInfo.log")
-
-    /// True if a Roblox started since `date` quit because it wanted to finish an update
-    /// but the installer was paused.
-    static func launchHitPendingUpdate(since date: Date) -> Bool {
-        let fm = FileManager.default
-        guard let files = try? fm.contentsOfDirectory(at: logDir, includingPropertiesForKeys: [.contentModificationDateKey]) else { return false }
-        for f in files where f.lastPathComponent.contains("_Player_") && !f.lastPathComponent.contains("CrashHandler") {
-            guard let mod = try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-                  mod >= date.addingTimeInterval(-2),
-                  let text = try? String(contentsOf: f, encoding: .utf8) else { continue }
-            if text.contains("launchFinalizeUpdate: updater not found") { return true }
-        }
-        return false
-    }
 
     /// Lets Roblox finish a half-done update: puts the installer back, opens Roblox, waits for
     /// the install to finish, then pauses the installer again. Note: finishing an update closes

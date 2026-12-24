@@ -202,21 +202,4 @@ enum RobloxAPI {
         }
         return (name, icon)
     }
-
-    static func headshots(userIds: [Int64]) async -> [Int64: URL] {
-        guard !userIds.isEmpty else { return [:] }
-        var result: [Int64: URL] = [:]
-        for chunk in stride(from: 0, to: userIds.count, by: 100).map({ Array(userIds[$0..<min($0 + 100, userIds.count)]) }) {
-            let ids = chunk.map(String.init).joined(separator: ",")
-            guard let (data, _) = try? await send(try request("https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=\(ids)&size=48x48&format=Png")),
-                  let items = json(data)["data"] as? [[String: Any]] else { continue }
-            for item in items {
-                if let id = (item["targetId"] as? NSNumber)?.int64Value,
-                   let s = item["imageUrl"] as? String, let u = URL(string: s) {
-                    result[id] = u
-                }
-            }
-        }
-        return result
-    }
 }
