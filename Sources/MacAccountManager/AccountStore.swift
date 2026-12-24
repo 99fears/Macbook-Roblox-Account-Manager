@@ -311,7 +311,13 @@ final class AccountStore: ObservableObject {
                         LaunchSettings.apply(fpsCap: acct.fpsCap, lowGraphics: acct.lowGraphics, othersCapped: RobloxCopies.anyRunning)
                         let gameLink = try await Launcher.launch(acct, target: t, slot: AppSettings.multiInstance ? pick.slot : nil,
                                                                  mode: ticketless ? .alreadyLoggedIn : .ticket)
-                        if let i = index(of: acct.id) { accounts[i].lastUse = Date(); accounts[i].valid = true }
+                        if let i = index(of: acct.id) { 
+                            var a = accounts[i]   // assigned once, so the file is saved once
+                            a.lastUse = Date()
+                            // Only a ticket launch checks the saved cookie; a signed-in copy doesn't use it.
+                            if !ticketless { a.valid = true }
+                            accounts[i] = a
+                        }
                         // Link the new Roblox window to this account (for the RAM column/limit).
                         // Time spent waiting counts toward the delay before the next account.
                         waited += await attachNewProcess(to: acct.id, excluding: before,
