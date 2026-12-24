@@ -170,8 +170,10 @@ enum RobloxAPI {
     // MARK: Lookups
 
     static func userId(forUsername name: String) async throws -> Int64 {
-        let (data, _) = try await send(try request("https://users.roblox.com/v1/usernames/users", method: "POST",
-                                               json: ["usernames": [name], "excludeBannedUsers": false]))
+        let (data, http) = try await send(try request("https://users.roblox.com/v1/usernames/users", method: "POST",
+                                                  json: ["usernames": [name], "excludeBannedUsers": false]))
+        if http.statusCode == 429 { throw RobloxError.message("Roblox is rate-limiting requests. Wait a minute and try again.") }
+        guard http.statusCode == 200 else { throw RobloxError.http(http.statusCode, String(decoding: data, as: UTF8.self)) }
         guard let first = (json(data)["data"] as? [[String: Any]])?.first,
               let id = (first["id"] as? NSNumber)?.int64Value else {
             throw RobloxError.message("User \"\(name)\" not found.")

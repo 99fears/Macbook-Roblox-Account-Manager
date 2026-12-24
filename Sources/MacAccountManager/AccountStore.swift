@@ -199,11 +199,14 @@ final class AccountStore: ObservableObject {
             }
             return l.trimmingCharacters(in: junk)
         }
-        var ok = 0, failed = 0
+        var ok = 0, invalid = 0, failed = 0
         for c in cookies {
-            if (try? await add(cookie: c)) != nil { ok += 1 } else { failed += 1 }
+            do { try await add(cookie: c); ok += 1 }
+            catch RobloxError.invalidSession { invalid += 1 }
+            catch { failed += 1 }   // offline / Roblox down: the cookie may be fine
         }
-        status = "Imported \(ok) account(s)" + (failed > 0 ? ", \(failed) invalid." : ".")
+        status = "Imported \(ok) account(s)" + (invalid > 0 ? ", \(invalid) invalid" : "")
+            + (failed > 0 ? ", \(failed) couldn't be checked (network)." : ".")
     }
 
     func remove(_ ids: Set<Account.ID>) {
