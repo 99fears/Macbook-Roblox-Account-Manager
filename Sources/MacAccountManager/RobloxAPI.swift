@@ -61,15 +61,20 @@ enum RobloxAPI {
     /// Posted when Roblox replaces an account's cookie. userInfo: "old", "new".
     static let cookieRotated = Notification.Name("RobloxCookieRotated")
 
+    /// The replacement login cookie in a response, if Roblox sent a different one than `sent`.
+    static func rotatedCookie(in http: HTTPURLResponse, sent: String) -> String? {
+        guard let url = http.url, let headers = http.allHeaderFields as? [String: String],
+              let fresh = HTTPCookie.cookies(withResponseHeaderFields: headers, for: url)
+                  .first(where: { $0.name == ".ROBLOSECURITY" })?.value,
+              !fresh.isEmpty, fresh != sent else { return nil }
+        return fresh
+    }
+
     private static func send(_ r: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let (data, resp) = try await session.data(for: r)
         guard let http = resp as? HTTPURLResponse else { throw RobloxError.message("No HTTP response") }
-        if let sent = r.value(forHTTPHeaderField: "Cookie"), let url = http.url,
-           let headers = http.allHeaderFields as? [String: String],
-           let fresh = HTTPCookie.cookies(withResponseHeaderFields: headers, for: url)
-               .first(where: { $0.name == ".ROBLOSECURITY" })?.value,
-           !fresh.isEmpty, sent != ".ROBLOSECURITY=\(fresh)" {
-            let old = String(sent.dropFirst(".ROBLOSECURITY=".count))
+        if let sent = r.value(forHTTPHeaderField: "Cookie"),
+           case let old = String(sent.dropFirst(".ROBLOSECURITY=".count)), let fresh = rotatedCookie(in: http, sent: old) {
             await MainActor.run {
                 NotificationCenter.default.post(name: cookieRotated, object: nil, userInfo: ["old": old, "new": fresh])
             }
@@ -83,7 +88,8 @@ enum RobloxAPI {
 
     // MARK: Auth
 
-    static func authenticatedUser(cookie: String) async throws -> (id: Int64, name: String, displayName: String) {
+    /// `cookie` in the result is the one to keep: Roblox may have replaced the one passed in.
+    static func authenticatedUser(cookie: String) async throws -> (id: Int64, name: String, displayName: String, cookie: String) {
         let (data, http) = try await send(try request("https://users.roblox.com/v1/users/authenticated", cookie: cookie))
         if http.statusCode == 401 { throw RobloxError.invalidSession }
         guard http.statusCode == 200 else { throw RobloxError.http(http.statusCode, String(decoding: data, as: UTF8.self)) }
@@ -91,7 +97,7 @@ enum RobloxAPI {
         guard let id = (j["id"] as? NSNumber)?.int64Value, let name = j["name"] as? String else {
             throw RobloxError.invalidSession
         }
-        return (id, name, j["displayName"] as? String ?? name)
+        return (id, name, j["displayName"] as? String ?? name, rotatedCookie(in: http, sent: cookie) ?? cookie)
     }
 
     /// Headers Roblox's own launcher sends when asking for a launch ticket.

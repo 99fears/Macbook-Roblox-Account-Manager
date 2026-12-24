@@ -183,14 +183,14 @@ final class AccountStore: ObservableObject {
         let cookie = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let user = try await RobloxAPI.authenticatedUser(cookie: cookie)
         if let i = index(of: user.id) {
-            accounts[i].cookie = cookie
+            accounts[i].cookie = user.cookie   // not `cookie`: Roblox may have replaced it
             accounts[i].username = user.name
             accounts[i].displayName = user.displayName
             accounts[i].valid = true
             status = "Updated \(user.name)."
             return accounts[i]
         }
-        let acct = Account(id: user.id, username: user.name, displayName: user.displayName, cookie: cookie)
+        let acct = Account(id: user.id, username: user.name, displayName: user.displayName, cookie: user.cookie)
         accounts.append(acct)
         status = "Added \(user.name)."
         refreshHeadshots()
