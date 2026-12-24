@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds "Roblox Account Manager.app" into the MacManager folder (one level up), ready to double-click.
+# Builds "Roblox Account Manager.app" and installs it to /Applications, ready to double-click.
 set -euo pipefail
 cd "$(dirname "$0")"
 
