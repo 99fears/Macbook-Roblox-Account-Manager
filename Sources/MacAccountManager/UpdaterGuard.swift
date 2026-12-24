@@ -82,12 +82,15 @@ enum UpdaterGuard {
         // Wait (up to 2 minutes) for a new "SUCCESS" line from Roblox's installer.
         var done = false
         for _ in 0..<120 {
+            // (Task.sleep returns at once after a cancel, so without this the loop would end instantly.)
+            if Task.isCancelled { break }
             try? await Task.sleep(for: .seconds(1))
             let now = (try? String(contentsOf: installerInfo, encoding: .utf8)) ?? ""
             if now != before, now.split(separator: "\n").last?.contains("SUCCESS") == true { done = true; break }
         }
         try? await Task.sleep(for: .seconds(3))   // let the installer exit before hiding it again
-        if enabled { pause() }
+        // Cancelled or slow: hiding the installer mid-install would break the update. Same rule as runInstaller.
+        if enabled, !ProcessInfoHelper.isRunning(namePrefix: "RobloxPlayerInst") { pause() }   // else paused on next open
         return done
     }
 
