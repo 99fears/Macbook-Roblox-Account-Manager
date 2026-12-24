@@ -1,0 +1,23 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile the app
+        run: |
+          for arch in arm64 x86_64; do
+            swiftc -O -swift-version 5 -target "$arch-apple-macosx14.0" \
+              Sources/MacAccountManager/*.swift -o "$RUNNER_TEMP/app-$arch"
+          done
+      - name: Run tests
+        run: ./test.sh
