@@ -206,9 +206,7 @@ struct ContentView: View {
         }
     }
 
-    private func update(_ change: (inout Account) -> Void) {
-        for id in selection { if let i = store.index(of: id) { change(&store.accounts[i]) } }
-    }
+    private func update(_ change: (inout Account) -> Void) { store.update(selection, change) }
 
     private func setAlias() {
         let v = aliasText
