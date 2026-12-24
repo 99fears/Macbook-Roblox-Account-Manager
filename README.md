@@ -38,6 +38,14 @@ To make a shareable zip (a universal Apple Silicon + Intel app plus a ReadMe) in
 
 The first time you open a build that you downloaded rather than built yourself, macOS checks it. Right-click the app and choose **Open**, or allow it in **System Settings → Privacy & Security**.
 
+## Tests
+
+```bash
+./test.sh
+```
+
+Compiles the app's sources with `Tests/main.swift` and runs the checks. It doesn't launch Roblox, use the network, or touch your saved accounts. GitHub Actions runs it on every pull request.
+
 ## How it works
 
 | Piece | File |
