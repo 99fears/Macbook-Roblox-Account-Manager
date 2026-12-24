@@ -116,6 +116,15 @@ struct MenuEntry {
     static let divider = MenuEntry(title: "-")
 }
 
+/// Copies text. `secret` marks it with the nspasteboard.org type that clipboard managers use to
+/// skip passwords, so login cookies aren't kept in their history.
+func copyToClipboard(_ s: String, secret: Bool = false) {
+    let board = NSPasteboard.general
+    board.clearContents()
+    board.setString(s, forType: .string)
+    if secret { board.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")) }
+}
+
 @MainActor
 func popUpMenu(_ entries: [MenuEntry]) {
     final class Target: NSObject {
