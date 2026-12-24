@@ -145,23 +145,25 @@ final class AccountStore: ObservableObject {
             try requireStorage()
             let incoming = try FileStore.decode(Data(contentsOf: url))
             var added = 0, updated = 0
+            var list = accounts   // edit a copy so the file is saved once, not once per account
             for acct in incoming where acct.id != 0 && !acct.cookie.isEmpty {
-                if let i = index(of: acct.id) {
+                if let i = list.firstIndex(where: { $0.id == acct.id }) {
                     var merged = acct
-                    let old = accounts[i]
+                    let old = list[i]
                     merged.ramLimitMB = acct.ramLimitMB ?? old.ramLimitMB
                     merged.fpsCap = acct.fpsCap ?? old.fpsCap
                     merged.lowGraphics = acct.lowGraphics || old.lowGraphics
                     merged.savedPlaceId = acct.savedPlaceId ?? old.savedPlaceId
                     merged.savedJobId = acct.savedJobId ?? old.savedJobId
                     if merged.displayName == merged.username { merged.displayName = old.displayName }
-                    accounts[i] = merged
+                    list[i] = merged
                     updated += 1
                 } else {
-                    accounts.append(acct)
+                    list.append(acct)
                     added += 1
                 }
             }
+            accounts = list
             refreshHeadshots()
             status = "Imported AccountData.json: \(added) added, \(updated) updated. Use Check Session to see which logins still work."
         } catch {
@@ -175,6 +177,14 @@ final class AccountStore: ObservableObject {
     }
 
     func index(of id: Account.ID) -> Int? { accounts.firstIndex { $0.id == id } }
+
+    /// Applies `change` to every account in `ids`. `accounts` is assigned once, so the file is
+    /// written (and the list redrawn) once rather than once per account.
+    func update(_ ids: Set<Account.ID>, _ change: (inout Account) -> Void) {
+        var list = accounts
+        for i in list.indices where ids.contains(list[i].id) { change(&list[i]) }
+        if list != accounts { accounts = list }
+    }
 
     // MARK: Adding
 
@@ -442,7 +452,7 @@ final class AccountStore: ObservableObject {
         if trimmed.isEmpty { value = nil }
         else if let mb = Int(trimmed), (0...1_048_576).contains(mb) { value = mb }
         else { status = "RAM limit must be a whole number of MB (0 to 1048576)."; return }
-        for i in accounts.indices where ids.contains(accounts[i].id) { accounts[i].ramLimitMB = value }
+        update(ids) { $0.ramLimitMB = value }
         pollRam()
         status = "RAM limit updated."
     }
@@ -459,7 +469,7 @@ final class AccountStore: ObservableObject {
         if trimmed.isEmpty { value = nil }
         else if let fps = Int(trimmed), (1...1000).contains(fps) { value = fps }
         else { status = "Max FPS must be a whole number from 1 to 1000."; return }
-        for i in accounts.indices where ids.contains(accounts[i].id) { accounts[i].fpsCap = value }
+        update(ids) { $0.fpsCap = value }
         let running = ids.contains { robloxPids[$0] != nil }
         status = value.map { "Max FPS set to \($0)." } ?? "Max FPS cleared."
         if running { status += " Rejoin to apply it to windows that are already open." }
@@ -509,7 +519,7 @@ final class AccountStore: ObservableObject {
     func toggleLowGraphics(for ids: Set<Account.ID>) {
         guard !ids.isEmpty else { return }
         let turnOn = accounts.contains { ids.contains($0.id) && !$0.lowGraphics }
-        for i in accounts.indices where ids.contains(accounts[i].id) { accounts[i].lowGraphics = turnOn }
+        update(ids) { $0.lowGraphics = turnOn }
         status = turnOn ? "Low Graphics on: graphics quality 1 (uses less RAM)." : "Low Graphics off."
         if ids.contains(where: { robloxPids[$0] != nil }) { status += " Rejoin to apply it to windows that are already open." }
     }
