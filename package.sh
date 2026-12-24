@@ -9,10 +9,11 @@ OUT="$ROOT/../Share"
 STAGE="$(mktemp -d)/Roblox Account Manager"
 APP="$STAGE/Roblox Account Manager.app"
 
+mkdir -p build
+
 EXTRA=()
 STALE=/Library/Developer/CommandLineTools/usr/include/swift/module.modulemap
 if [ -f "$STALE" ] && [ -f "$(dirname "$STALE")/bridging.modulemap" ]; then
-  mkdir -p build
   : > build/empty.modulemap
   printf '{ "version": 0, "case-sensitive": "false", "roots": [ { "type": "directory", "name": "%s", "contents": [ { "type": "file", "name": "module.modulemap", "external-contents": "%s" } ] } ] }\n' \
     "$(dirname "$STALE")" "$ROOT/build/empty.modulemap" > build/overlay.yaml
@@ -28,6 +29,17 @@ for arch in arm64 x86_64; do
 done
 lipo -create build/MacAccountManager-arm64 build/MacAccountManager-x86_64 -output "$APP/Contents/MacOS/MacAccountManager"
 strip -x "$APP/Contents/MacOS/MacAccountManager"
+
+# App icon (rendered once, then reused; same as build.sh).
+if [ ! -f Resources/AppIcon.icns ]; then
+  mkdir -p Resources build/AppIcon.iconset
+  swiftc ${EXTRA[@]+"${EXTRA[@]}"} -swift-version 5 tools/make-icon.swift -o build/make-icon
+  for s in 16 32 128 256 512; do
+    build/make-icon $s build/AppIcon.iconset/icon_${s}x${s}.png
+    build/make-icon $((s*2)) build/AppIcon.iconset/icon_${s}x${s}@2x.png
+  done
+  iconutil -c icns build/AppIcon.iconset -o Resources/AppIcon.icns
+fi
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'

@@ -1,0 +1,8 @@
+# Build output (build.sh, package.sh)
+/build/
+/Resources/AppIcon.icns
+
+# Saved accounts contain login cookies: never commit them
+AccountData.json*
+
+.DS_Store
