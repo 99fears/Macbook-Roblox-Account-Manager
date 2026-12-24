@@ -116,7 +116,7 @@ struct RAMRecord: Codable {
     var LastUse: String?
     var Group: String?
     var UserID: Int64?
-    var Fields: [String: String]?
+    var Fields: [String: String?]?   // the original can write null values
     var LastAttemptedRefresh: String?
     var BrowserTrackerID: String?
     var Alias: String?
@@ -135,7 +135,9 @@ private enum RAMDates {
         // Newtonsoft can write 7 fractional digits or no time zone; trim to something ISO8601 accepts.
         let trimmed = s.replacingOccurrences(of: #"(\.\d{3})\d+"#, with: "$1", options: .regularExpression)
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f.date(from: trimmed) ?? f.date(from: trimmed + "Z")
+        if let d = f.date(from: trimmed) ?? f.date(from: trimmed + "Z") { return d }
+        f.formatOptions = [.withInternetDateTime]   // whole seconds, no time zone
+        return f.date(from: trimmed + "Z")
     }
 
     static func format(_ d: Date?) -> String {
@@ -158,7 +160,7 @@ private enum MacField {
 
 extension Account {
     init(record r: RAMRecord) {
-        let f = r.Fields ?? [:]
+        let f = (r.Fields ?? [:]).compactMapValues { $0 }
         let name = r.Username ?? ""
         self.init(id: r.UserID ?? 0, username: name, displayName: f[MacField.displayName] ?? name,
                   cookie: r.SecurityToken ?? "")
