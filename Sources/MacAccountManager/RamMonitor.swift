@@ -125,6 +125,11 @@ extension AccountStore {
         return true
     }
 
+    /// (Any change to a @Published set redraws the window, even removing something that isn't in it.)
+    private func clearOverLimit(_ id: Account.ID) {
+        if overLimit.contains(id) { overLimit.remove(id) }
+    }
+
     func pollRam() {
         pollCount &+= 1
         RobloxCopies.closeTrayCopies()
@@ -132,7 +137,7 @@ extension AccountStore {
         for (id, pid) in robloxPids {
             guard ProcessInfoHelper.isAlive(pid), let bytes = ProcessInfoHelper.footprint(pid) else {
                 robloxPids[id] = nil
-                overLimit.remove(id)
+                clearOverLimit(id)
                 // Closing the window yourself logs no reason, so nothing is shown; a kick or
                 // lost connection logs one. (Skipped if it was already reported while open.)
                 if let since = launchedAt.removeValue(forKey: id), !disconnectReported.contains(id) {
@@ -153,7 +158,7 @@ extension AccountStore {
                 disconnectReported.insert(id)
             }
             guard let acct = accounts.first(where: { $0.id == id }), let limit = acct.effectiveRamLimitMB else {
-                overLimit.remove(id)
+                clearOverLimit(id)
                 continue
             }
             let name = acct.alias.isEmpty ? acct.username : acct.alias
@@ -171,7 +176,7 @@ extension AccountStore {
                     }
                 }
             } else if mb < limit * 95 / 100 {
-                overLimit.remove(id)   // re-arm the warning once it drops back down
+                clearOverLimit(id)   // re-arm the warning once it drops back down
             }
         }
         if usage != ramUsage { ramUsage = usage }
