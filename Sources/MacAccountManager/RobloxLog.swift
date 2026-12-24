@@ -11,10 +11,16 @@ enum RobloxLog {
 
     private static let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Roblox")
 
+    /// A log's text. Invalid bytes are replaced: a log that is still being written can end in the
+    /// middle of a character, and a strict UTF-8 read would then return nothing at all.
+    static func read(_ url: URL) -> String? {
+        (try? Data(contentsOf: url)).map { String(decoding: $0, as: UTF8.self) }
+    }
+
     /// Only logs that mention this text (e.g. a copy's folder name) count; nil = all.
     static func logs(since date: Date, mentioning marker: String?) -> [URL] {
         guard let marker else { return logs(since: date) }
-        return logs(since: date).filter { (try? String(contentsOf: $0, encoding: .utf8))?.contains(marker) == true }
+        return logs(since: date).filter { read($0)?.contains(marker) == true }
     }
 
     /// Player logs created since `date`.
@@ -29,16 +35,30 @@ enum RobloxLog {
         }
     }
 
-    /// Why this account's last game since `date` ended, if the server or network ended it.
-    /// Returns nil when you left or closed the window yourself (Roblox logs reason 285 for that,
-    /// and for teleports between places, or no reason at all).
-    static func disconnectReason(userId: Int64, since date: Date) -> Int? {
-        // Only the accounts' own Roblox copies (never your own Roblox), and the exact user ID.
-        let texts = logs(since: date, mentioning: "Roblox Copies/Roblox ")
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
-            .compactMap { try? String(contentsOf: $0, encoding: .utf8) }
-        let idPattern = "userid:\(userId)(?![0-9])"
-        guard let text = texts.last(where: { $0.range(of: idPattern, options: .regularExpression) != nil }) else { return nil }
+    /// Why each account's last game ended, for games the server or network ended. `since` maps
+    /// user IDs to when their game was launched. Reads files, so don't call it on the main thread.
+    static func disconnectReasons(since: [Int64: Date]) -> [Int64: Int] {
+        guard let earliest = since.values.min() else { return [:] }
+        var remaining = since
+        var reasons: [Int64: Int] = [:]
+        // Newest first: each account's latest log decides, and older files needn't be opened.
+        for f in logs(since: earliest).sorted(by: { $0.lastPathComponent > $1.lastPathComponent }) {
+            if remaining.isEmpty { break }
+            // Only the accounts' own Roblox copies (never your own Roblox), and the exact user ID.
+            guard let created = try? f.resourceValues(forKeys: [.creationDateKey]).creationDate,
+                  let text = read(f), text.contains("Roblox Copies/Roblox ") else { continue }
+            for (id, date) in remaining where created >= date.addingTimeInterval(-1)
+                && text.range(of: "userid:\(id)(?![0-9])", options: .regularExpression) != nil {
+                remaining[id] = nil
+                reasons[id] = disconnectReason(in: text)
+            }
+        }
+        return reasons
+    }
+
+    /// The disconnect reason in one log. Returns nil when you left or closed the window yourself
+    /// (Roblox logs reason 285 for that, and for teleports between places, or no reason at all).
+    static func disconnectReason(in text: String) -> Int? {
         // Only what happened in the last server joined (teleports join again).
         let tail = text.range(of: "Game join succeeded", options: .backwards).map { String(text[$0.upperBound...]) } ?? text
         var reason: Int?
@@ -71,7 +91,7 @@ enum RobloxLog {
     static func waitForText(_ text: String, since date: Date, timeout: Double, mentioning marker: String? = nil) async -> Bool {
         let end = Date().addingTimeInterval(timeout)
         while Date() < end, !Task.isCancelled {
-            if logs(since: date, mentioning: marker).contains(where: { (try? String(contentsOf: $0, encoding: .utf8))?.contains(text) == true }) {
+            if logs(since: date, mentioning: marker).contains(where: { read($0)?.contains(text) == true }) {
                 return true
             }
             try? await Task.sleep(for: .milliseconds(300))
@@ -82,7 +102,7 @@ enum RobloxLog {
     static func check(since date: Date, mentioning marker: String? = nil) -> Outcome {
         var result = Outcome.unknown
         for f in logs(since: date, mentioning: marker) {
-            guard let text = try? String(contentsOf: f, encoding: .utf8) else { continue }
+            guard let text = read(f) else { continue }
             if text.contains("Game join succeeded") {
                 let uid = text.range(of: #"userid:(\d+)"#, options: .regularExpression)
                     .flatMap { Int64(text[$0].dropFirst("userid:".count)) }

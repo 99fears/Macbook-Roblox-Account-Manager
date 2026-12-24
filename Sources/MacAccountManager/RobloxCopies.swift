@@ -54,7 +54,7 @@ enum RobloxCopies {
             }
         var learned: [Int: Int64] = [:]
         for f in files {
-            guard let text = try? String(contentsOf: f, encoding: .utf8), text.contains("Game join succeeded"),
+            guard let text = RobloxLog.read(f), text.contains("Game join succeeded"),
                   let c = text.range(of: #"Roblox Copies/Roblox (\d+)\.app"#, options: .regularExpression),
                   let n = Int(text[c].filter(\.isNumber)),
                   let u = text.range(of: #"userid:(\d+)"#, options: .regularExpression),
