@@ -115,20 +115,31 @@ extension AccountStore {
         return Date().timeIntervalSince(start)
     }
 
-    /// Beeps and shows why an account's game ended, if Roblox logged a disconnect reason.
-    @discardableResult
-    private func reportDisconnect(of id: Account.ID, since: Date) -> Bool {
-        guard let acct = accounts.first(where: { $0.id == id }),
-              let code = RobloxLog.disconnectReason(userId: id, since: since.addingTimeInterval(-2)) else { return false }
-        NSSound.beep()
-        status = "\(acct.label) was disconnected: \(RobloxLog.describe(code))"
-        return true
+    /// Beeps and shows why accounts' games ended, if Roblox logged a disconnect reason.
+    /// `open`: these games' windows are still open, so remember that they were reported.
+    /// The logs are read in the background; they can be large and there's one per window.
+    private func reportDisconnects(_ games: [Account.ID: Date], open: Bool) {
+        guard !games.isEmpty else { return }
+        Task {
+            let since = games.mapValues { $0.addingTimeInterval(-2) }
+            let reasons = await Task.detached(priority: .utility) { RobloxLog.disconnectReasons(since: since) }.value
+            for (id, code) in reasons {
+                guard let acct = accounts.first(where: { $0.id == id }) else { continue }
+                if open {
+                    // Skip it if that window closed (reported separately) or was relaunched meanwhile.
+                    guard launchedAt[id] == games[id], disconnectReported.insert(id).inserted else { continue }
+                }
+                NSSound.beep()
+                status = "\(acct.label) was disconnected: \(RobloxLog.describe(code))"
+            }
+        }
     }
 
     func pollRam() {
         pollCount &+= 1
         RobloxCopies.closeTrayCopies()
         var usage: [Account.ID: UInt64] = [:]
+        var closedGames: [Account.ID: Date] = [:], openGames: [Account.ID: Date] = [:]
         for (id, pid) in robloxPids {
             guard ProcessInfoHelper.isAlive(pid), let bytes = ProcessInfoHelper.footprint(pid) else {
                 robloxPids[id] = nil
@@ -136,7 +147,7 @@ extension AccountStore {
                 // Closing the window yourself logs no reason, so nothing is shown; a kick or
                 // lost connection logs one. (Skipped if it was already reported while open.)
                 if let since = launchedAt.removeValue(forKey: id), !disconnectReported.contains(id) {
-                    reportDisconnect(of: id, since: since)
+                    closedGames[id] = since
                 }
                 disconnectReported.remove(id)
                 // A closing Roblox saves its settings, which can write a capped frame rate back.
@@ -148,9 +159,8 @@ extension AccountStore {
             usage[id] = bytes
             // Roblox keeps running after a kick (it shows its own dialog), so check the live
             // copy's log every ~10s rather than only when it closes.
-            if pollCount % 5 == 0, !disconnectReported.contains(id), let since = launchedAt[id],
-               reportDisconnect(of: id, since: since) {
-                disconnectReported.insert(id)
+            if pollCount % 5 == 0, !disconnectReported.contains(id), let since = launchedAt[id] {
+                openGames[id] = since
             }
             guard let acct = accounts.first(where: { $0.id == id }), let limit = acct.effectiveRamLimitMB else {
                 overLimit.remove(id)
@@ -175,6 +185,8 @@ extension AccountStore {
             }
         }
         if usage != ramUsage { ramUsage = usage }
+        reportDisconnects(closedGames, open: false)
+        reportDisconnects(openGames, open: true)
 
         // Your own graphics/FPS settings: once every account's Roblox is gone, put yours back
         // (a closing copy saves its own values into the shared file). While none are running,
