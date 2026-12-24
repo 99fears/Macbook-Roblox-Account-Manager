@@ -60,7 +60,8 @@ extension Color {
 
     var hex: String {
         guard let c = NSColor(self).usingColorSpace(.sRGB) else { return "#000000" }
-        return String(format: "#%02X%02X%02X", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+        return String(format: "#%02X%02X%02X", 
+                      Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()), Int((c.blueComponent * 255).rounded()))
     }
 }
 
