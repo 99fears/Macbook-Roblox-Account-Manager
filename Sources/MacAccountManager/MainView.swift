@@ -296,7 +296,7 @@ struct ContentView: View {
             .divider,
             MenuEntry(title: "Copy Username", enabled: one != nil) { copy(one?.username ?? "") },
             MenuEntry(title: "Copy User ID", enabled: one != nil) { copy(one.map { String($0.id) } ?? "") },
-            MenuEntry(title: "Copy Cookie", enabled: one != nil) { copy(one?.cookie ?? "") },
+            MenuEntry(title: "Copy Cookie", enabled: one != nil) { copy(one?.cookie ?? "", secret: true) },
             MenuEntry(title: "Open Profile", enabled: one != nil) {
                 if let a = one { NSWorkspace.shared.open(URL(string: "https://www.roblox.com/users/\(a.id)/profile")!) }
             },
@@ -312,9 +312,8 @@ struct ContentView: View {
         if panel.runModal() == .OK, let url = panel.url { store.importAccountData(from: url) }
     }
 
-    private func copy(_ s: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(s, forType: .string)
+    private func copy(_ s: String, secret: Bool = false) {
+        copyToClipboard(s, secret: secret)
         store.status = "Copied."
     }
 }
@@ -423,8 +422,8 @@ struct AccountListView: View {
                 set: { _ in selection = targets; store.toggleLowGraphics(for: targets) }))
             Divider()
             Button("Open Browser") { AccountBrowser.open(a) }
-            Button("Copy Username") { copy(a.username) }
-            Button("Copy Cookie") { copy(a.cookie) }
+            Button("Copy Username") { copyToClipboard(a.username) }
+            Button("Copy Cookie") { copyToClipboard(a.cookie, secret: true) }
         }
     }
 
@@ -463,11 +462,6 @@ struct AccountListView: View {
             selection = [a.id]
             anchor = a.id
         }
-    }
-
-    private func copy(_ s: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(s, forType: .string)
     }
 }
 
